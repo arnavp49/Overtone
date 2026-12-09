@@ -1,5 +1,7 @@
 # Overtone
 
+[**Live Demo**](https://arnavp49.github.io/overtone/)
+
 Overtone is a browser-based audio visualizer. Click **Demo** to play the built-in synth loop, open a local audio file, or use **Online…** to stream a direct audio link. Local files stay in your browser.
 
 ![Overtone's blue ring spectrum and compact controls](docs/overtone.png)
