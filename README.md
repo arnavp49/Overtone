@@ -1,5 +1,9 @@
 # Overtone
 
+> [!IMPORTANT]
+> **🚧 WORK IN PROGRESS — Actively Under Development**
+> Overtone is currently being built and refined. Features, visuals, and controls are actively evolving.
+
 [**Live Demo**](https://arnavp49.github.io/Overtone/)
 
 Overtone is a real-time, browser-based audio visualizer built with Web Audio, Canvas, and WebGL 2. Click **Demo** to play the built-in synth loop, open or drag-and-drop a local audio file anywhere on the page, capture live **Mic** input, or use **Online…** to stream a direct audio link or share browser tab audio. Local files stay in your browser.
