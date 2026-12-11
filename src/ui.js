@@ -43,6 +43,9 @@ export function bindControls(audio, player, rebuildSpectrum) {
   const colorFall = byId('color-fall');
   const mapping = byId('mapping');
   const pulseBand = byId('pulse-band');
+  const waterfallControls = byId('waterfall-controls');
+  const waterfallView = byId('waterfall-view');
+  const canvas = byId('spectrum');
   const layoutButtons = [...document.querySelectorAll('[data-layout]')];
   let selectedColor = -1;
   let layout = 'ring';
@@ -265,6 +268,10 @@ export function bindControls(audio, player, rebuildSpectrum) {
   layoutButtons.forEach(button => {
     button.onclick = () => {
       layout = button.dataset.layout;
+      waterfallControls.hidden = layout !== 'waterfall';
+      canvas.setAttribute('aria-label', layout === 'waterfall'
+        ? 'Three-dimensional spectrogram showing frequency, signal level, and the last four seconds of audio'
+        : 'Audio spectrum from low to high frequencies');
       layoutButtons.forEach(item => item.setAttribute('aria-pressed', String(item === button)));
     };
   });
@@ -333,7 +340,7 @@ export function bindControls(audio, player, rebuildSpectrum) {
     setStatus,
     readSettings() {
       return {
-        layout, immersive, palette,
+        layout, immersive, palette, waterfallView: waterfallView.value,
         sensitivity: Number(sensitivity.value),
         rise: Number(rise.value),
         fall: Number(fall.value),

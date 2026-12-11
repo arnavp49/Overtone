@@ -1,8 +1,8 @@
 import {createAudioPlayer} from './audio.js';
-import {createSpectrum} from './spectrum.js';
-import {bindControls} from './ui.js';
+import {createSpectrum} from './spectrum.js?v=waterfall';
+import {bindControls} from './ui.js?v=waterfall';
 import {createBarsView} from './views/bars.js?v=bar-peaks';
-import {createDepthView} from './views/depth.js';
+import {createWaterfallView} from './views/waterfall.js?v=waterfall';
 import {drawRing} from './views/ring.js';
 
 const audio = document.getElementById('audio');
@@ -11,12 +11,12 @@ const ctx = canvas.getContext('2d');
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const spectrum = createSpectrum();
 const bars = createBarsView();
-const depth = createDepthView();
-let width = 0, height = 0, frameTime = 0;
+const waterfall = createWaterfallView();
+let width = 0, height = 0, frameTime = 0, drawnAt = 0;
 
 function rebuildSpectrum() {
   spectrum.reset();
-  depth.reset();
+  waterfall.reset();
   bars.reset();
 }
 
@@ -34,18 +34,22 @@ const controls = bindControls(audio, player, rebuildSpectrum);
 
 function render(now) {
   requestAnimationFrame(render);
-  if (!width || !height || (reducedMotion.matches && now - frameTime < 100)) return;
+  if (!width || !height) return;
   const dt = Math.min(.1, (now - frameTime) / 1000);
   frameTime = now;
 
   const settings = controls.readSettings();
-  spectrum.update(dt, player, settings);
+  const bins = spectrum.update(dt, player, settings);
+  waterfall.update(dt, bins, player.sampleRate);
+  if (reducedMotion.matches && now - drawnAt < 100) return;
+  const drawDt = Math.min(.1, (now - drawnAt) / 1000);
+  drawnAt = now;
   ctx.clearRect(0, 0, width, height);
-  const frame = {width, height, dt, spectrum, reducedMotion: reducedMotion.matches,
+  const frame = {width, height, dt: drawDt, spectrum, reducedMotion: reducedMotion.matches,
     sampleRate: player.sampleRate, ...settings};
 
   if (settings.layout === 'ring') drawRing(ctx, frame);
-  else if (settings.layout === 'depth') depth.draw(ctx, frame);
+  else if (settings.layout === 'waterfall') waterfall.draw(ctx, frame);
   else bars.draw(ctx, frame);
 }
 

@@ -79,6 +79,7 @@ export function createSpectrum() {
       const rate = target > levels[i] ? rise : fall;
       levels[i] += (target - levels[i]) * (1 - Math.exp(-rate * dt));
     }
+    return active ? frequencies : null;
   }
 
   function updateColors(dt, {mode, palette, colorRise, colorFall, layout}, hasSource) {
@@ -136,8 +137,9 @@ export function createSpectrum() {
   }
 
   function update(dt, player, settings) {
-    sampleBands(dt, player, settings);
+    const bins = sampleBands(dt, player, settings);
     updateColors(dt, settings, player.hasSource);
+    return bins;
   }
 
   return {levels, barColor, strongestBand, update, reset: resetSpectrum};

@@ -20,8 +20,16 @@
           <div class="row">
             <button data-layout="ring" aria-pressed="true">Ring</button>
             <button data-layout="bars" aria-pressed="false">Bars</button>
-            <button data-layout="depth" aria-pressed="false">Depth</button>
+            <button data-layout="waterfall" aria-pressed="false">Waterfall</button>
           </div>
+        </fieldset>
+        <fieldset id="waterfall-controls" hidden>
+          <label>View
+            <select id="waterfall-view">
+              <option value="spectrogram">Spectrogram</option>
+              <option value="terrain">Terrain</option>
+            </select>
+          </label>
         </fieldset>
         <button id="rebuild">Rebuild spectrum</button>
         <label>Sensitivity <input id="sensitivity" type="range" min=".4" max="2" step=".01" value="1"></label>
@@ -88,6 +96,6 @@
   <input id="file" type="file" accept="audio/*,.mp3,.wav,.flac,.m4a,.ogg" hidden>
   <audio id="audio" preload="metadata"></audio>
 </main>
-<script type="module" src="src/main.js?v=bar-peaks"></script>
+<script type="module" src="src/main.js?v=waterfall"></script>
 </body>
 </html>

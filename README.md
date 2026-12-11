@@ -19,7 +19,8 @@ Run `npm test` with Node.js to check frequency mapping and supported link format
 
 ## What you can do
 
-- Switch between a 300-segment ring, horizontal bars, and a 20-bar rotating perspective ring during playback.
+- Switch between a 300-segment ring, horizontal bars, and a 3D Waterfall during playback.
+- Follow four seconds of frequency history in Waterfall and switch between Spectrogram and Terrain views.
 - Adjust sensitivity, rise and fall speeds, and the four-color palette.
 - Use **Spectrum only** to hide the controls. Press **Esc** to restore them.
 - Paste a YouTube video or playlist URL to open it in a browser tab. Start playback, return to Overtone, and approve **Share YouTube tab** with tab audio enabled. Use desktop Chrome or Edge for tab capture.
@@ -27,7 +28,7 @@ Run `npm test` with Node.js to check frequency mapping and supported link format
 
 ## How it works
 
-Web Audio samples the track with a 4,096-point FFT. Overtone groups the results into logarithmic frequency bands, smooths the levels, and renders them with Canvas. The demo loop is generated in the browser.
+Web Audio samples the track with a 4,096-point FFT. Overtone groups the results into logarithmic frequency bands, smooths the levels, and renders them with Canvas. Waterfall uses the same FFT read to build a four-second history on a linear frequency axis. The demo loop is generated in the browser.
 
 ## Project structure
 
@@ -44,7 +45,7 @@ Overtone/
 │   └── views/
 │       ├── ring.js         # Open ring spectrum
 │       ├── bars.js         # Horizontal bars and pulse accents
-│       └── depth.js        # Rotating perspective ring
+│       └── waterfall.js    # 3D frequency history and camera views
 ├── styles/overtone.css     # Compact charcoal controls
 ├── tests/                  # Link parsing and spectrum checks
 ├── docs/overtone.png       # README screenshot
