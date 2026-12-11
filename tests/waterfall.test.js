@@ -69,3 +69,22 @@ test('the standard spectrum exposes its FFT read without sampling again', () => 
   player.readFrequencyData = () => false;
   assert.equal(spectrum.update(interval, player, settings), null);
 });
+
+test('smooths the displayed surface while retaining raw peaks and pause timing', () => {
+  const history = createWaterfallHistory();
+  const tone = binsWithTone(440, -30);
+  history.update(interval, tone, sampleRate);
+  const strongest = history.rowAt(0).indexOf(1);
+  assert.equal(history.rowAt(0)[strongest - 1], 0);
+  const displayed = history.readSurface(0);
+  assert.ok(displayed[strongest - 1] > 0 && displayed[strongest] < 1);
+  assert.equal(displayed.indexOf(Math.max(...displayed)), strongest);
+
+  history.update(interval / 2, tone, sampleRate);
+  assert.equal(history.phase, .5);
+  history.update(interval, null, sampleRate);
+  assert.equal(history.phase, .5);
+  history.reset();
+  assert.equal(history.readSurface(0), null);
+  assert.equal(history.phase, 0);
+});

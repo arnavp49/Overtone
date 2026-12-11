@@ -28,7 +28,7 @@ Run `npm test` with Node.js to check frequency mapping and supported link format
 
 ## How it works
 
-Web Audio samples the track with a 4,096-point FFT. Overtone groups the results into logarithmic frequency bands, smooths the levels, and renders them with Canvas. Waterfall uses the same FFT read to build a four-second history on a linear frequency axis. The demo loop is generated in the browser.
+Web Audio samples the track with a 4,096-point FFT. Overtone groups the results into logarithmic frequency bands, smooths the levels, and renders them with Canvas. Waterfall uses the same FFT read for four seconds of linear frequency history. It interpolates between samples and draws the surface with WebGL 2, with a Canvas fallback. The demo loop is generated in the browser.
 
 ## Project structure
 
@@ -45,7 +45,8 @@ Overtone/
 │   └── views/
 │       ├── ring.js         # Open ring spectrum
 │       ├── bars.js         # Horizontal bars and pulse accents
-│       └── waterfall.js    # 3D frequency history and camera views
+│       ├── waterfall.js    # 3D history, smoothing, and camera views
+│       └── waterfall-gl.js # Hardware-accelerated surface
 ├── styles/overtone.css     # Compact charcoal controls
 ├── tests/                  # Link parsing and spectrum checks
 ├── docs/overtone.png       # README screenshot

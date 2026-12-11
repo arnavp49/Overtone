@@ -2,7 +2,7 @@ import {createAudioPlayer} from './audio.js';
 import {createSpectrum} from './spectrum.js?v=waterfall';
 import {bindControls} from './ui.js?v=waterfall-orbit';
 import {createBarsView} from './views/bars.js?v=bar-peaks';
-import {createWaterfallView} from './views/waterfall.js?v=waterfall-orbit';
+import {createWaterfallView} from './views/waterfall.js?v=waterfall-surface';
 import {drawRing} from './views/ring.js';
 
 const audio = document.getElementById('audio');
@@ -11,7 +11,7 @@ const ctx = canvas.getContext('2d');
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const spectrum = createSpectrum();
 const bars = createBarsView();
-const waterfall = createWaterfallView();
+const waterfall = createWaterfallView(document.getElementById('waterfall-surface'));
 let width = 0, height = 0, frameTime = 0, drawnAt = 0;
 
 function rebuildSpectrum() {
@@ -48,9 +48,13 @@ function render(now) {
   const frame = {width, height, dt: drawDt, spectrum, reducedMotion: reducedMotion.matches,
     sampleRate: player.sampleRate, ...settings};
 
-  if (settings.layout === 'ring') drawRing(ctx, frame);
-  else if (settings.layout === 'waterfall') waterfall.draw(ctx, frame);
-  else bars.draw(ctx, frame);
+  if (settings.layout === 'waterfall') {
+    waterfall.draw(ctx, frame);
+  } else {
+    waterfall.hide();
+    if (settings.layout === 'ring') drawRing(ctx, frame);
+    else bars.draw(ctx, frame);
+  }
 }
 
 new ResizeObserver(([entry]) => {

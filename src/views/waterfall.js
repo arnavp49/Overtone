@@ -1,4 +1,5 @@
 import {fftSize} from '../spectrum.js?v=waterfall';
+import {createWaterfallSurface} from './waterfall-gl.js?v=waterfall-surface';
 
 const maxHz = 10000;
 const minDb = -100;
@@ -11,6 +12,7 @@ const columnHz = maxHz / (columnCount - 1);
 
 export function createWaterfallHistory() {
   const rows = Array.from({length: rowCount}, () => new Float32Array(columnCount));
+  const surfaceRows = rows.map(() => new Float32Array(columnCount));
   let head = -1;
   let size = 0;
   let elapsed = 0;
@@ -34,10 +36,26 @@ export function createWaterfallHistory() {
       if (level > row[column]) row[column] = level;
     }
 
+    // Smooth the displayed geometry while retaining the original levels in the history.
+    const previous = size ? surfaceRows[(head + rowCount - 1) % rowCount] : null;
+    const smooth = surfaceRows[head];
+    for (let column = 0; column < columnCount; column++) {
+      const nearLeft = row[Math.max(0, column - 1)];
+      const nearRight = row[Math.min(columnCount - 1, column + 1)];
+      const farLeft = row[Math.max(0, column - 2)];
+      const farRight = row[Math.min(columnCount - 1, column + 2)];
+      const averaged = (farLeft + 4 * nearLeft + 6 * row[column] + 4 * nearRight + farRight) / 16;
+      const level = averaged * .76 + row[column] * .24;
+      const last = previous?.[column] ?? 0;
+      const weight = level > last ? .68 : .36;
+      smooth[column] = last + (level - last) * weight;
+    }
+
     // When frames arrive late, repeat the available sample for the missing time slots.
     for (let step = 1; step < steps; step++) {
       head = (head + 1) % rowCount;
       rows[head].set(row);
+      surfaceRows[head].set(smooth);
     }
     size = Math.min(rowCount, size + steps);
   }
@@ -47,6 +65,10 @@ export function createWaterfallHistory() {
     rowAt(age) {
       return age >= 0 && age < size ? rows[(head + rowCount - age) % rowCount] : null;
     },
+    readSurface(age) {
+      return age >= 0 && age < size ? surfaceRows[(head + rowCount - age) % rowCount] : null;
+    },
+    get phase() { return elapsed / sampleInterval; },
     reset() {
       head = -1;
       size = 0;
@@ -170,30 +192,93 @@ function drawLabels(ctx, project, width) {
   }
 }
 
-export function createWaterfallView() {
-  const history = createWaterfallHistory();
-  // Retain the full FFT history and draw a coarser surface with the peaks preserved.
-  const rowStride = 3;
-  const columnStride = 2;
-  const meshRows = Math.floor((rowCount - 1) / rowStride) + 1;
-  const meshColumns = Math.floor((columnCount - 1) / columnStride) + 1;
-  const vertexCount = meshRows * meshColumns;
-  const xs = new Float32Array(vertexCount);
-  const ys = new Float32Array(vertexCount);
-  const depths = new Float32Array(vertexCount);
-  const levels = new Float32Array(vertexCount);
+const gpuColumns = 121;
+const gpuRows = 81;
+const fallbackColumns = 65;
+const fallbackRows = 41;
+const vertexStride = 6;
+
+function createFallbackMesh(columns, rows) {
   const faces = [];
-  for (let row = 0; row < meshRows - 1; row++) {
-    const age = Math.round(row * ageSteps / (meshRows - 1));
-    for (let column = 0; column < meshColumns - 1; column++) {
-      const a = row * meshColumns + column;
-      const b = a + 1;
-      const c = a + meshColumns;
-      const d = c + 1;
+  for (let row = 0; row < rows - 1; row++) {
+    const age = Math.round(row * ageSteps / (rows - 1));
+    for (let column = 0; column < columns - 1; column++) {
+      const a = (row * columns + column) * vertexStride;
+      const b = a + vertexStride;
+      const c = a + columns * vertexStride;
+      const d = c + vertexStride;
       faces.push({a, b, c, age, depth: 0}, {a: d, b: c, c: b, age, depth: 0});
     }
   }
+
+  return (ctx, data) => {
+    for (const face of faces) face.depth = data[face.a + 2] + data[face.b + 2] + data[face.c + 2];
+    faces.sort((a, b) => b.depth - a.depth);
+    ctx.strokeStyle = 'rgba(0, 9, 1, .54)';
+    ctx.lineWidth = .65;
+    for (const {a, b, c, age} of faces) {
+      const tone = Math.round((data[a + 3] + data[b + 3] + data[c + 3]) * toneSteps / 3);
+      const shade = Math.round((data[a + 5] + data[b + 5] + data[c + 5]) * shadeSteps / 3);
+      ctx.fillStyle = surfaceColors[(shade * (ageSteps + 1) + age) * (toneSteps + 1) + tone];
+      ctx.beginPath();
+      ctx.moveTo(data[a], data[a + 1]);
+      ctx.lineTo(data[b], data[b + 1]);
+      ctx.lineTo(data[c], data[c + 1]);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+  };
+}
+
+export function createWaterfallView(surface) {
+  const history = createWaterfallHistory();
+  const gpuVertices = new Float32Array(gpuColumns * gpuRows * vertexStride);
+  const fallbackVertices = new Float32Array(fallbackColumns * fallbackRows * vertexStride);
+  const drawFallback = createFallbackMesh(fallbackColumns, fallbackRows);
+  let renderer;
   let projector, lastWidth, lastHeight, lastTerrain, lastYaw, lastPitch;
+
+  surface.addEventListener('webglcontextlost', event => event.preventDefault());
+  surface.addEventListener('webglcontextrestored', () => { renderer = undefined; });
+
+  function surfaceAt(age) {
+    // Scroll through the last complete time interval instead of jumping to the newest sample.
+    const sampleAge = age + 1 - history.phase;
+    const whole = Math.floor(sampleAge);
+    const newer = history.readSurface(whole);
+    const older = history.readSurface(whole + 1);
+    const fraction = sampleAge - whole;
+    return column => {
+      const a = newer?.[column] ?? 0;
+      return a + ((older?.[column] ?? 0) - a) * fraction;
+    };
+  }
+
+  function prepareMesh(data, columns, rows) {
+    for (let row = 0; row < rows; row++) {
+      const age = row / (rows - 1);
+      const sample = surfaceAt(age * (rowCount - 1));
+      const z = boxDepth * age;
+      for (let column = 0; column < columns; column++) {
+        const index = (row * columns + column) * vertexStride;
+        const position = column / (columns - 1);
+        const bin = position * (columnCount - 1);
+        const floor = Math.floor(bin);
+        const next = Math.min(columnCount - 1, floor + 1);
+        const base = sample(floor);
+        const level = base + (sample(next) - base) * (bin - floor);
+        const slope = sample(Math.min(columnCount - 1, floor + 2)) - sample(Math.max(0, floor - 2));
+        const [x, y, depth] = projector(boxWidth * position - halfWidth, level * boxHeight, z);
+        data[index] = x;
+        data[index + 1] = y;
+        data[index + 2] = depth;
+        data[index + 3] = level;
+        data[index + 4] = age;
+        data[index + 5] = .84 + .16 * Math.max(-1, Math.min(1, 4 * slope));
+      }
+    }
+  }
 
   function draw(ctx, {width, height, waterfallView, waterfallOrbit}) {
     const terrain = waterfallView === 'terrain';
@@ -208,54 +293,34 @@ export function createWaterfallView() {
       lastPitch = pitch;
     }
 
-    for (let row = 0; row < meshRows; row++) {
-      const historyRow = history.rowAt(row * rowStride);
-      const z = boxDepth * row / (meshRows - 1);
-      for (let column = 0; column < meshColumns; column++) {
-        const i = row * meshColumns + column;
-        const bin = column * columnStride;
-        const level = historyRow ? Math.max(historyRow[bin], historyRow[bin - 1] ?? 0) : 0;
-        const x = boxWidth * column / (meshColumns - 1) - halfWidth;
-        const [px, py, depth] = projector(x, level * boxHeight, z);
-        xs[i] = px;
-        ys[i] = py;
-        depths[i] = depth;
-        levels[i] = level;
+    if (renderer === undefined) {
+      try {
+        renderer = createWaterfallSurface(surface, gpuColumns, gpuRows);
+      } catch {
+        renderer = null;
       }
     }
-
-    for (const face of faces) {
-      face.depth = depths[face.a] + depths[face.b] + depths[face.c];
+    let gpuDrawn = false;
+    if (renderer) {
+      prepareMesh(gpuVertices, gpuColumns, gpuRows);
+      gpuDrawn = renderer.draw(gpuVertices, width, height, ctx.canvas.width, ctx.canvas.height);
     }
-    // Draw back to front so the outer ridges stay solid as the camera orbits.
-    faces.sort((a, b) => b.depth - a.depth);
+    if (surface.hidden === gpuDrawn) surface.hidden = !gpuDrawn;
 
     ctx.save();
-    if (!terrain) drawFrame(ctx, projector);
-    ctx.strokeStyle = 'rgba(0, 9, 1, .84)';
-    ctx.lineWidth = .69;
-    for (const {a, b, c, age} of faces) {
-      const tone = Math.round((levels[a] + levels[b] + levels[c]) * toneSteps / 3);
-      const slope = Math.max(-1, Math.min(1, 3 * (levels[b] - levels[c])));
-      const shade = Math.round((.68 + slope * .32) * shadeSteps);
-      ctx.fillStyle = surfaceColors[(shade * (ageSteps + 1) + age) * (toneSteps + 1) + tone];
-      ctx.beginPath();
-      ctx.moveTo(xs[a], ys[a]);
-      ctx.lineTo(xs[b], ys[b]);
-      ctx.lineTo(xs[c], ys[c]);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
+    if (!gpuDrawn) {
+      prepareMesh(fallbackVertices, fallbackColumns, fallbackRows);
+      drawFallback(ctx, fallbackVertices);
     }
+    if (!terrain) drawFrame(ctx, projector);
 
-    // Use the original frequency columns for the live trace and its frequency labels.
-    const newest = history.rowAt(0);
+    const newest = surfaceAt(0);
     ctx.strokeStyle = terrain ? 'rgba(216, 236, 201, .62)' : '#f1f1e7';
     ctx.lineWidth = terrain ? 1 : 1.4;
     ctx.beginPath();
     for (let column = 0; column < columnCount; column++) {
       const x = boxWidth * column / (columnCount - 1) - halfWidth;
-      const [px, py] = projector(x, (newest?.[column] ?? 0) * boxHeight, 0);
+      const [px, py] = projector(x, newest(column) * boxHeight, 0);
       if (column === 0) ctx.moveTo(px, py);
       else ctx.lineTo(px, py);
     }
@@ -265,5 +330,10 @@ export function createWaterfallView() {
     ctx.restore();
   }
 
-  return {draw, update: history.update, reset: history.reset};
+  return {
+    draw,
+    hide() { if (!surface.hidden) surface.hidden = true; },
+    update: history.update,
+    reset: history.reset
+  };
 }

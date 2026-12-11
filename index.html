@@ -4,11 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Overtone — Audio Visualizer</title>
-<link rel="stylesheet" href="styles/overtone.css?v=9556819acc3c">
+<link rel="stylesheet" href="styles/overtone.css?v=waterfall-surface">
 </head>
 <body>
 <main id="visualizer" aria-label="Overtone audio visualizer">
   <section class="stage" aria-label="Spectrum display">
+    <canvas id="waterfall-surface" aria-hidden="true" hidden></canvas>
     <canvas id="spectrum" aria-label="Audio spectrum from low to high frequencies" role="img"></canvas>
   </section>
   <div class="controls">
@@ -100,6 +101,6 @@
   <input id="file" type="file" accept="audio/*,.mp3,.wav,.flac,.m4a,.ogg" hidden>
   <audio id="audio" preload="metadata"></audio>
 </main>
-<script type="module" src="src/main.js?v=waterfall-orbit"></script>
+<script type="module" src="src/main.js?v=waterfall-surface"></script>
 </body>
 </html>
