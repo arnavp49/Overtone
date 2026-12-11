@@ -1,5 +1,5 @@
 import {fftSize} from '../spectrum.js?v=waterfall';
-import {createWaterfallSurface} from './waterfall-gl.js?v=waterfall-red-smooth';
+import {createWaterfallSurface} from './waterfall-gl.js?v=waterfall-shortcuts';
 
 const maxHz = 10000;
 const minDb = -100;
@@ -86,9 +86,10 @@ const ageSteps = 8;
 const shadeSteps = 4;
 const colorStops = [
   [0, [0, 64, 0]],
-  [.3333, [0, 255, 0]],
-  [.6666, [255, 255, 0]],
-  [.8333, [255, 128, 0]],
+  [.22, [0, 255, 0]],
+  [.45, [255, 255, 0]],
+  [.65, [255, 122, 0]],
+  [.85, [255, 0, 0]],
   [1, [255, 0, 0]]
 ];
 const surfaceColors = Array.from({
@@ -273,7 +274,12 @@ export function createWaterfallView(surface) {
     };
   }
 
-  function prepareMesh(data, columns, rows) {
+  function shapeLevel(raw, sensitivity) {
+    if (raw <= 0) return 0;
+    return Math.min(1, Math.pow(raw * sensitivity * 1.38, .88));
+  }
+
+  function prepareMesh(data, columns, rows, sensitivity) {
     for (let row = 0; row < rows; row++) {
       const age = row / (rows - 1);
       const sample = surfaceAt(age * maxDisplayAge);
@@ -285,7 +291,8 @@ export function createWaterfallView(surface) {
         const floor = Math.floor(bin);
         const next = Math.min(columnCount - 1, floor + 1);
         const base = sample(floor);
-        const level = base + (sample(next) - base) * (bin - floor);
+        const rawLevel = base + (sample(next) - base) * (bin - floor);
+        const level = shapeLevel(rawLevel, sensitivity);
         const slope = sample(Math.min(columnCount - 1, floor + 2)) - sample(Math.max(0, floor - 2));
         const [x, y, depth] = projector(boxWidth * position - halfWidth, level * boxHeight, z);
         data[index] = x;
@@ -298,7 +305,7 @@ export function createWaterfallView(surface) {
     }
   }
 
-  function draw(ctx, {width, height, dt = 1 / 60, reducedMotion = false, waterfallView, waterfallOrbit}) {
+  function draw(ctx, {width, height, dt = 1 / 60, reducedMotion = false, sensitivity = 1, waterfallView, waterfallOrbit}) {
     const terrain = waterfallView === 'terrain';
     const targetYaw = waterfallOrbit.yaw;
     const targetPitch = waterfallOrbit.pitch;
@@ -343,14 +350,14 @@ export function createWaterfallView(surface) {
     }
     let gpuDrawn = false;
     if (renderer) {
-      prepareMesh(gpuVertices, gpuColumns, gpuRows);
+      prepareMesh(gpuVertices, gpuColumns, gpuRows, sensitivity);
       gpuDrawn = renderer.draw(gpuVertices, width, height, ctx.canvas.width, ctx.canvas.height);
     }
     if (surface.hidden === gpuDrawn) surface.hidden = !gpuDrawn;
 
     ctx.save();
     if (!gpuDrawn) {
-      prepareMesh(fallbackVertices, fallbackColumns, fallbackRows);
+      prepareMesh(fallbackVertices, fallbackColumns, fallbackRows, sensitivity);
       drawFallback(ctx, fallbackVertices);
     }
     if (!terrain) drawFrame(ctx, projector);
@@ -359,7 +366,7 @@ export function createWaterfallView(surface) {
       ctx.beginPath();
       for (let column = 0; column < columnCount; column++) {
         const x = boxWidth * column / (columnCount - 1) - halfWidth;
-        const [px, py] = projector(x, sample(column) * boxHeight, z);
+        const [px, py] = projector(x, shapeLevel(sample(column), sensitivity) * boxHeight, z);
         if (column === 0) ctx.moveTo(px, py);
         else ctx.lineTo(px, py);
       }

@@ -27,17 +27,22 @@ const fragmentShader = `#version 300 es
       return;
     }
     float h = clamp(v_surface.x, 0.0, 1.0);
-    vec3 cBase = vec3(0.0, 0.25, 0.0);
-    vec3 cLow  = vec3(0.0, 1.0, 0.0);
-    vec3 cMid  = vec3(1.0, 1.0, 0.0);
-    vec3 cHigh = vec3(1.0, 0.0, 0.0);
+    vec3 cBase   = vec3(0.0, 0.25, 0.0);
+    vec3 cGreen  = vec3(0.0, 1.0, 0.0);
+    vec3 cYellow = vec3(1.0, 1.0, 0.0);
+    vec3 cOrange = vec3(1.0, 0.48, 0.0);
+    vec3 cRed    = vec3(1.0, 0.0, 0.0);
     vec3 col;
-    if (h < 0.3333) {
-      col = mix(cBase, cLow, h * 3.0);
-    } else if (h < 0.6666) {
-      col = mix(cLow, cMid, (h - 0.3333) * 3.0);
+    if (h < 0.22) {
+      col = mix(cBase, cGreen, h / 0.22);
+    } else if (h < 0.45) {
+      col = mix(cGreen, cYellow, (h - 0.22) / 0.23);
+    } else if (h < 0.65) {
+      col = mix(cYellow, cOrange, (h - 0.45) / 0.20);
+    } else if (h < 0.85) {
+      col = mix(cOrange, cRed, (h - 0.65) / 0.20);
     } else {
-      col = mix(cMid, cHigh, (h - 0.6666) * 3.0);
+      col = cRed;
     }
     float depthFade = 1.0 - v_surface.y * 0.14;
     float shade = 0.90 + 0.10 * v_surface.z;

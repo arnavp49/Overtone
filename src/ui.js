@@ -53,6 +53,7 @@ export function bindControls(audio, player, rebuildSpectrum) {
   let selectedColor = -1;
   let layout = 'ring';
   let immersive = false;
+  let uiHidden = false;
   let onlineDialogVersion = 0;
   let idleTimer, demoBlob;
 
@@ -252,9 +253,40 @@ export function bindControls(audio, player, rebuildSpectrum) {
     revealControls();
     view.setAttribute('aria-pressed', String(enabled));
   }
+  function setUiHidden(hidden) {
+    uiHidden = hidden;
+    visualizer.classList.toggle('ui-hidden', hidden);
+    if (hidden) setVolumePanel(false);
+    revealControls();
+  }
+  function toggleFullscreen() {
+    if (!document.fullscreenEnabled) return;
+    if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
+    else void document.documentElement.requestFullscreen().catch(() => {});
+  }
+  function setLayout(nextLayout, nextWaterfallView) {
+    const button = layoutButtons.find(item => item.dataset.layout === nextLayout);
+    if (!button) return;
+    layout = nextLayout;
+    if (nextLayout === 'waterfall' && nextWaterfallView && waterfallView.value !== nextWaterfallView) {
+      waterfallView.value = nextWaterfallView;
+      resetWaterfallView();
+    }
+    const waterfallActive = layout === 'waterfall';
+    waterfallControls.hidden = !waterfallActive;
+    canvas.classList.toggle('waterfall-interactive', waterfallActive);
+    if (!waterfallActive) endOrbitDrag();
+    if (waterfallActive) canvas.tabIndex = 0;
+    else canvas.removeAttribute('tabindex');
+    canvas.setAttribute('aria-label', waterfallActive
+      ? 'Three-dimensional spectrogram showing four seconds of audio. Right-drag or use arrow keys to rotate, scroll or press plus and minus to zoom.'
+      : 'Audio spectrum from low to high frequencies');
+    layoutButtons.forEach(item => item.setAttribute('aria-pressed', String(item === button)));
+  }
   view.onclick = () => setImmersive(!immersive);
   document.addEventListener('keydown', event => {
     if (event.key === 'Escape') {
+      if (uiHidden) setUiHidden(false);
       if (immersive) setImmersive(false);
       if (!volumePanel.hidden) {
         setVolumePanel(false);
@@ -264,8 +296,71 @@ export function bindControls(audio, player, rebuildSpectrum) {
         selectColor(-1);
         swatch.focus();
       }
+      revealControls();
+      return;
+    }
+    if (onlineDialog.open || event.ctrlKey || event.metaKey || event.altKey) return;
+    const target = event.target instanceof Element ? event.target : null;
+    if (target?.closest('input, textarea, select')) return;
+
+    const key = event.key.toLowerCase();
+    if (event.code === 'Space' || event.key === ' ') {
+      event.preventDefault();
+      if (player.hasSource) player.togglePlayback();
+      else byId('demo').click();
+      revealControls();
+      return;
+    }
+    if (key === 'f') {
+      event.preventDefault();
+      toggleFullscreen();
+      return;
+    }
+    if (key === 'h') {
+      event.preventDefault();
+      setUiHidden(!uiHidden);
+      return;
+    }
+    const modeShortcuts = {
+      '1': ['ring'],
+      '2': ['bars'],
+      '3': ['waterfall', 'spectrogram'],
+      '4': ['waterfall', 'terrain']
+    };
+    const mode = modeShortcuts[event.key];
+    if (mode) {
+      event.preventDefault();
+      setLayout(...mode);
+      revealControls();
+      return;
     }
     revealControls();
+  });
+
+  let dragDepth = 0;
+  window.addEventListener('dragenter', event => {
+    if (!event.dataTransfer?.types?.includes('Files')) return;
+    event.preventDefault();
+    dragDepth++;
+    visualizer.classList.add('drag-over');
+  });
+  window.addEventListener('dragover', event => {
+    if (!event.dataTransfer?.types?.includes('Files')) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'copy';
+  });
+  window.addEventListener('dragleave', event => {
+    if (!event.dataTransfer?.types?.includes('Files')) return;
+    dragDepth = Math.max(0, dragDepth - 1);
+    if (dragDepth === 0) visualizer.classList.remove('drag-over');
+  });
+  window.addEventListener('drop', event => {
+    if (!event.dataTransfer?.files?.length) return;
+    event.preventDefault();
+    dragDepth = 0;
+    visualizer.classList.remove('drag-over');
+    const [file] = event.dataTransfer.files;
+    if (file) player.loadTrack(file, file.name, false);
   });
 
   function rotateWaterfall(horizontal, vertical) {
@@ -349,19 +444,7 @@ export function bindControls(audio, player, rebuildSpectrum) {
   });
 
   layoutButtons.forEach(button => {
-    button.onclick = () => {
-      layout = button.dataset.layout;
-      const waterfallActive = layout === 'waterfall';
-      waterfallControls.hidden = !waterfallActive;
-      canvas.classList.toggle('waterfall-interactive', waterfallActive);
-      if (!waterfallActive) endOrbitDrag();
-      if (waterfallActive) canvas.tabIndex = 0;
-      else canvas.removeAttribute('tabindex');
-      canvas.setAttribute('aria-label', waterfallActive
-        ? 'Three-dimensional spectrogram showing four seconds of audio. Right-drag or use arrow keys to rotate, scroll or press plus and minus to zoom.'
-        : 'Audio spectrum from low to high frequencies');
-      layoutButtons.forEach(item => item.setAttribute('aria-pressed', String(item === button)));
-    };
+    button.onclick = () => setLayout(button.dataset.layout);
   });
 
   function rgb(hex) {
