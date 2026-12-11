@@ -20,7 +20,7 @@ Run `npm test` with Node.js to check frequency mapping and supported link format
 ## What you can do
 
 - Switch between a 300-segment ring, horizontal bars, and a 3D Waterfall during playback.
-- Follow four seconds of frequency history in Waterfall and switch between Spectrogram and Terrain views.
+- Follow four seconds of frequency history in Waterfall. Switch between Spectrogram and Terrain, right-drag the plot to orbit, or focus it and use the arrow keys. **Reset view** restores the camera.
 - Adjust sensitivity, rise and fall speeds, and the four-color palette.
 - Use **Spectrum only** to hide the controls. Press **Esc** to restore them.
 - Paste a YouTube video or playlist URL to open it in a browser tab. Start playback, return to Overtone, and approve **Share YouTube tab** with tab audio enabled. Use desktop Chrome or Edge for tab capture.

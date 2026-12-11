@@ -1,4 +1,4 @@
-import {fftSize, spectrumColor} from '../spectrum.js?v=waterfall';
+import {fftSize} from '../spectrum.js?v=waterfall';
 
 const maxHz = 10000;
 const minDb = -100;
@@ -59,22 +59,36 @@ const boxWidth = 5.1;
 const boxDepth = 3.5;
 const boxHeight = 1.32;
 const halfWidth = boxWidth / 2;
-const ageGroups = 5;
-const intensityGroups = 8;
-const meshStyles = Array.from({length: ageGroups * intensityGroups}, (_, index) => {
-  const intensity = (index % intensityGroups) / (intensityGroups - 1);
-  const age = Math.floor(index / intensityGroups) / (ageGroups - 1);
-  const green = [48, 198, 53];
-  const color = intensity < .66
-    ? spectrumColor([10, 44, 19], green, intensity / .66)
-    : spectrumColor(green, [255, 171, 30], (intensity - .66) / .34);
-  return {color, opacity: (0.36 + intensity * .62) * (1 - age * .68)};
+const toneSteps = 32;
+const ageSteps = 8;
+const shadeSteps = 4;
+const colorStops = [
+  [0, [5, 30, 10]],
+  [.22, [7, 99, 21]],
+  [.48, [50, 255, 4]],
+  [.76, [170, 245, 0]],
+  [1, [255, 159, 11]]
+];
+const surfaceColors = Array.from({
+  length: (toneSteps + 1) * (ageSteps + 1) * (shadeSteps + 1)
+}, (_, index) => {
+  const level = (index % (toneSteps + 1)) / toneSteps;
+  const age = Math.floor(index / (toneSteps + 1)) % (ageSteps + 1);
+  const shade = Math.floor(index / ((toneSteps + 1) * (ageSteps + 1)));
+  const upper = colorStops.findIndex(([position]) => position >= level);
+  const [low, a] = colorStops[Math.max(0, upper - 1)];
+  const [high, b] = colorStops[Math.max(1, upper)];
+  const blend = (level - low) / (high - low);
+  const brightness = (1 - age / ageSteps * .56) * (.66 + shade / shadeSteps * .34);
+  const rgb = a.map((value, channel) => Math.round((value + (b[channel] - value) * blend) * brightness));
+  return 'rgb(' + rgb.join(',') + ')';
 });
 
-function makeProjector(width, height, terrain) {
-  const yaw = terrain ? 0 : -.26;
-  const pitch = terrain ? .25 : .32;
-  const distance = terrain ? 4.25 : 6.4;
+function makeProjector(width, height, terrain, yawOffset, pitchOffset) {
+  const compact = width < 600;
+  const yaw = (terrain ? 0 : compact ? -.36 : -.56) + yawOffset;
+  const pitch = Math.max(.09, (terrain ? .25 : .37) + pitchOffset);
+  const distance = terrain ? 4.2 : 4.65;
   const sinYaw = Math.sin(yaw), cosYaw = Math.cos(yaw);
   const sinPitch = Math.sin(pitch), cosPitch = Math.cos(pitch);
 
@@ -83,8 +97,8 @@ function makeProjector(width, height, terrain) {
     const side = x * cosYaw - centeredZ * sinYaw;
     const depth = x * sinYaw + centeredZ * cosYaw;
     const screenY = y * cosPitch + depth * sinPitch;
-    const perspective = 1 / (distance + depth * cosPitch - y * sinPitch);
-    return [side * perspective, -screenY * perspective];
+    const cameraDepth = distance + depth * cosPitch - y * sinPitch;
+    return [side / cameraDepth, -screenY / cameraDepth, cameraDepth];
   }
 
   const corners = [-halfWidth, halfWidth].flatMap(x => [0, boxHeight].flatMap(y =>
@@ -94,34 +108,38 @@ function makeProjector(width, height, terrain) {
   const ys = corners.map(([, y]) => y);
   const left = Math.min(...xs), right = Math.max(...xs);
   const top = Math.min(...ys), bottom = Math.max(...ys);
-  const margin = terrain ? 10 : width < 600 ? 53 : 78;
+  const margin = terrain ? 10 : compact ? 53 : 66;
   const scale = Math.min(
     Math.max(1, width - 2 * margin) / (right - left),
-    height * (terrain ? .69 : .64) / (bottom - top)
+    height * (terrain ? .82 : .76) / (bottom - top)
   );
   const offsetX = width / 2 - (left + right) * scale / 2;
-  const offsetY = height * (terrain ? .59 : .51) - (top + bottom) * scale / 2;
+  const offsetY = height * (terrain ? .55 : .48) - (top + bottom) * scale / 2;
   return (x, y, z) => {
-    const [px, py] = project(x, y, z);
-    return [offsetX + px * scale, offsetY + py * scale];
+    const [px, py, depth] = project(x, y, z);
+    return [offsetX + px * scale, offsetY + py * scale, depth];
   };
 }
 
 function drawFrame(ctx, project) {
-  ctx.strokeStyle = 'rgba(234, 237, 228, .56)';
+  const point = (x, y, z) => {
+    const [px, py] = project(x, y, z);
+    return [px, py];
+  };
+  ctx.strokeStyle = 'rgba(234, 237, 228, .65)';
   ctx.lineWidth = .8;
   ctx.beginPath();
   for (const x of [-halfWidth, halfWidth]) {
-    ctx.moveTo(...project(x, 0, 0));
-    ctx.lineTo(...project(x, 0, boxDepth));
-    ctx.lineTo(...project(x, boxHeight, boxDepth));
-    ctx.lineTo(...project(x, boxHeight, 0));
-    ctx.lineTo(...project(x, 0, 0));
+    ctx.moveTo(...point(x, 0, 0));
+    ctx.lineTo(...point(x, 0, boxDepth));
+    ctx.lineTo(...point(x, boxHeight, boxDepth));
+    ctx.lineTo(...point(x, boxHeight, 0));
+    ctx.lineTo(...point(x, 0, 0));
   }
   for (const z of [0, boxDepth]) {
     for (const y of [0, boxHeight]) {
-      ctx.moveTo(...project(-halfWidth, y, z));
-      ctx.lineTo(...project(halfWidth, y, z));
+      ctx.moveTo(...point(-halfWidth, y, z));
+      ctx.lineTo(...point(halfWidth, y, z));
     }
   }
   ctx.stroke();
@@ -154,72 +172,93 @@ function drawLabels(ctx, project, width) {
 
 export function createWaterfallView() {
   const history = createWaterfallHistory();
-  // Draw every other time sample to keep the wireframe clear at typical screen resolutions.
-  const rowStride = 2;
-  const drawRows = Math.floor((rowCount - 1) / rowStride) + 1;
-  const xs = new Float32Array(drawRows * columnCount);
-  const ys = new Float32Array(xs.length);
-  const levels = new Float32Array(xs.length);
-  let projector, lastWidth, lastHeight, lastTerrain;
+  // Retain the full FFT history and draw a coarser surface with the peaks preserved.
+  const rowStride = 3;
+  const columnStride = 2;
+  const meshRows = Math.floor((rowCount - 1) / rowStride) + 1;
+  const meshColumns = Math.floor((columnCount - 1) / columnStride) + 1;
+  const vertexCount = meshRows * meshColumns;
+  const xs = new Float32Array(vertexCount);
+  const ys = new Float32Array(vertexCount);
+  const depths = new Float32Array(vertexCount);
+  const levels = new Float32Array(vertexCount);
+  const faces = [];
+  for (let row = 0; row < meshRows - 1; row++) {
+    const age = Math.round(row * ageSteps / (meshRows - 1));
+    for (let column = 0; column < meshColumns - 1; column++) {
+      const a = row * meshColumns + column;
+      const b = a + 1;
+      const c = a + meshColumns;
+      const d = c + 1;
+      faces.push({a, b, c, age, depth: 0}, {a: d, b: c, c: b, age, depth: 0});
+    }
+  }
+  let projector, lastWidth, lastHeight, lastTerrain, lastYaw, lastPitch;
 
-  function draw(ctx, {width, height, waterfallView}) {
+  function draw(ctx, {width, height, waterfallView, waterfallOrbit}) {
     const terrain = waterfallView === 'terrain';
-    if (!projector || width !== lastWidth || height !== lastHeight || terrain !== lastTerrain) {
-      projector = makeProjector(width, height, terrain);
+    const {yaw, pitch} = waterfallOrbit;
+    if (!projector || width !== lastWidth || height !== lastHeight || terrain !== lastTerrain ||
+        yaw !== lastYaw || pitch !== lastPitch) {
+      projector = makeProjector(width, height, terrain, yaw, pitch);
       lastWidth = width;
       lastHeight = height;
       lastTerrain = terrain;
+      lastYaw = yaw;
+      lastPitch = pitch;
     }
 
-    for (let rowIndex = 0; rowIndex < drawRows; rowIndex++) {
-      const historyRow = history.rowAt(rowIndex * rowStride);
-      const depth = boxDepth * rowIndex / (drawRows - 1);
-      for (let column = 0; column < columnCount; column++) {
-        const i = rowIndex * columnCount + column;
-        const level = historyRow?.[column] ?? 0;
-        const [x, y] = projector(boxWidth * column / (columnCount - 1) - halfWidth, level * boxHeight, depth);
-        xs[i] = x;
-        ys[i] = y;
+    for (let row = 0; row < meshRows; row++) {
+      const historyRow = history.rowAt(row * rowStride);
+      const z = boxDepth * row / (meshRows - 1);
+      for (let column = 0; column < meshColumns; column++) {
+        const i = row * meshColumns + column;
+        const bin = column * columnStride;
+        const level = historyRow ? Math.max(historyRow[bin], historyRow[bin - 1] ?? 0) : 0;
+        const x = boxWidth * column / (meshColumns - 1) - halfWidth;
+        const [px, py, depth] = projector(x, level * boxHeight, z);
+        xs[i] = px;
+        ys[i] = py;
+        depths[i] = depth;
         levels[i] = level;
       }
     }
 
-    const paths = meshStyles.map(() => new Path2D());
-    function addEdge(first, second, age) {
-      const intensity = Math.round(Math.max(levels[first], levels[second]) * (intensityGroups - 1));
-      const path = paths[age * intensityGroups + intensity];
-      path.moveTo(xs[first], ys[first]);
-      path.lineTo(xs[second], ys[second]);
+    for (const face of faces) {
+      face.depth = depths[face.a] + depths[face.b] + depths[face.c];
     }
-
-    for (let row = drawRows - 1; row >= 0; row--) {
-      const age = Math.round(row * (ageGroups - 1) / (drawRows - 1));
-      for (let column = 0; column < columnCount; column++) {
-        const i = row * columnCount + column;
-        if (column < columnCount - 1) addEdge(i, i + 1, age);
-        if (row < drawRows - 1) addEdge(i, i + columnCount, age);
-      }
-    }
+    // Draw back to front so the outer ridges stay solid as the camera orbits.
+    faces.sort((a, b) => b.depth - a.depth);
 
     ctx.save();
     if (!terrain) drawFrame(ctx, projector);
-    ctx.lineWidth = .7;
-    // Stroke quieter colors first so the active ridges stay visible.
-    for (let intensity = 0; intensity < intensityGroups; intensity++) {
-      for (let age = ageGroups - 1; age >= 0; age--) {
-        const index = age * intensityGroups + intensity;
-        ctx.globalAlpha = meshStyles[index].opacity;
-        ctx.strokeStyle = meshStyles[index].color;
-        ctx.stroke(paths[index]);
-      }
+    ctx.strokeStyle = 'rgba(0, 9, 1, .84)';
+    ctx.lineWidth = .69;
+    for (const {a, b, c, age} of faces) {
+      const tone = Math.round((levels[a] + levels[b] + levels[c]) * toneSteps / 3);
+      const slope = Math.max(-1, Math.min(1, 3 * (levels[b] - levels[c])));
+      const shade = Math.round((.68 + slope * .32) * shadeSteps);
+      ctx.fillStyle = surfaceColors[(shade * (ageSteps + 1) + age) * (toneSteps + 1) + tone];
+      ctx.beginPath();
+      ctx.moveTo(xs[a], ys[a]);
+      ctx.lineTo(xs[b], ys[b]);
+      ctx.lineTo(xs[c], ys[c]);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
     }
 
-    ctx.globalAlpha = 1;
-    ctx.strokeStyle = terrain ? 'rgba(216, 236, 201, .58)' : '#f1f1e7';
+    // Use the original frequency columns for the live trace and its frequency labels.
+    const newest = history.rowAt(0);
+    ctx.strokeStyle = terrain ? 'rgba(216, 236, 201, .62)' : '#f1f1e7';
     ctx.lineWidth = terrain ? 1 : 1.4;
     ctx.beginPath();
-    ctx.moveTo(xs[0], ys[0]);
-    for (let column = 1; column < columnCount; column++) ctx.lineTo(xs[column], ys[column]);
+    for (let column = 0; column < columnCount; column++) {
+      const x = boxWidth * column / (columnCount - 1) - halfWidth;
+      const [px, py] = projector(x, (newest?.[column] ?? 0) * boxHeight, 0);
+      if (column === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
     ctx.stroke();
 
     if (!terrain) drawLabels(ctx, projector, width);

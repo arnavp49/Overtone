@@ -45,6 +45,8 @@ export function bindControls(audio, player, rebuildSpectrum) {
   const pulseBand = byId('pulse-band');
   const waterfallControls = byId('waterfall-controls');
   const waterfallView = byId('waterfall-view');
+  const waterfallOrbit = {yaw: 0, pitch: 0};
+  let orbitDrag;
   const canvas = byId('spectrum');
   const layoutButtons = [...document.querySelectorAll('[data-layout]')];
   let selectedColor = -1;
@@ -265,12 +267,57 @@ export function bindControls(audio, player, rebuildSpectrum) {
     revealControls();
   });
 
+  function rotateWaterfall(horizontal, vertical) {
+    waterfallOrbit.yaw = (waterfallOrbit.yaw + horizontal) % (Math.PI * 2);
+    waterfallOrbit.pitch = Math.max(-.26, Math.min(.68, waterfallOrbit.pitch + vertical));
+  }
+
+  function resetWaterfallView() {
+    waterfallOrbit.yaw = 0;
+    waterfallOrbit.pitch = 0;
+  }
+
+  waterfallView.onchange = resetWaterfallView;
+  byId('reset-waterfall-view').onclick = resetWaterfallView;
+  canvas.addEventListener('contextmenu', event => {
+    if (layout === 'waterfall') event.preventDefault();
+  });
+  canvas.addEventListener('pointerdown', event => {
+    if (layout !== 'waterfall' || event.button !== 2) return;
+    event.preventDefault();
+    orbitDrag = {id: event.pointerId, x: event.clientX, y: event.clientY};
+    canvas.setPointerCapture(event.pointerId);
+    canvas.focus({preventScroll: true});
+  });
+  canvas.addEventListener('pointermove', event => {
+    if (orbitDrag?.id !== event.pointerId) return;
+    rotateWaterfall((event.clientX - orbitDrag.x) * .008, (event.clientY - orbitDrag.y) * .006);
+    orbitDrag.x = event.clientX;
+    orbitDrag.y = event.clientY;
+  });
+  for (const endEvent of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+    canvas.addEventListener(endEvent, event => {
+      if (orbitDrag?.id === event.pointerId) orbitDrag = undefined;
+    });
+  }
+  canvas.addEventListener('keydown', event => {
+    if (layout !== 'waterfall') return;
+    const steps = {ArrowLeft: [-.14, 0], ArrowRight: [.14, 0], ArrowUp: [0, -.1], ArrowDown: [0, .1]};
+    const step = steps[event.key];
+    if (!step) return;
+    event.preventDefault();
+    rotateWaterfall(...step);
+  });
+
   layoutButtons.forEach(button => {
     button.onclick = () => {
       layout = button.dataset.layout;
-      waterfallControls.hidden = layout !== 'waterfall';
-      canvas.setAttribute('aria-label', layout === 'waterfall'
-        ? 'Three-dimensional spectrogram showing frequency, signal level, and the last four seconds of audio'
+      const waterfallActive = layout === 'waterfall';
+      waterfallControls.hidden = !waterfallActive;
+      if (waterfallActive) canvas.tabIndex = 0;
+      else canvas.removeAttribute('tabindex');
+      canvas.setAttribute('aria-label', waterfallActive
+        ? 'Three-dimensional spectrogram showing four seconds of audio. Use the arrow keys to rotate.'
         : 'Audio spectrum from low to high frequencies');
       layoutButtons.forEach(item => item.setAttribute('aria-pressed', String(item === button)));
     };
@@ -340,7 +387,7 @@ export function bindControls(audio, player, rebuildSpectrum) {
     setStatus,
     readSettings() {
       return {
-        layout, immersive, palette, waterfallView: waterfallView.value,
+        layout, immersive, palette, waterfallOrbit, waterfallView: waterfallView.value,
         sensitivity: Number(sensitivity.value),
         rise: Number(rise.value),
         fall: Number(fall.value),

@@ -30,6 +30,10 @@
               <option value="terrain">Terrain</option>
             </select>
           </label>
+          <div class="row">
+            <button id="reset-waterfall-view" type="button">Reset view</button>
+            <small>Right-drag to orbit</small>
+          </div>
         </fieldset>
         <button id="rebuild">Rebuild spectrum</button>
         <label>Sensitivity <input id="sensitivity" type="range" min=".4" max="2" step=".01" value="1"></label>
@@ -96,6 +100,6 @@
   <input id="file" type="file" accept="audio/*,.mp3,.wav,.flac,.m4a,.ogg" hidden>
   <audio id="audio" preload="metadata"></audio>
 </main>
-<script type="module" src="src/main.js?v=waterfall"></script>
+<script type="module" src="src/main.js?v=waterfall-orbit"></script>
 </body>
 </html>
