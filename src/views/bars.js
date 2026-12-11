@@ -46,9 +46,11 @@ export function createBarsView() {
     const {width, height, spectrum} = frame;
     const {levels, barColor, strongestBand} = spectrum;
     drawPulses(ctx, frame);
-    const left = width * .07;
-    const step = width * .86 / flatBarCount;
+    const left = Math.min(24, width * .04);
+    const step = (width - 2 * left) / flatBarCount;
+    const barWidth = step * .76;
     const baseline = height * .72;
+    const maxBarHeight = baseline - Math.min(48, height * .08);
     ctx.strokeStyle = '#ffffff20';
     ctx.lineWidth = 1;
     for (let i = 0; i <= 4; i++) {
@@ -63,9 +65,8 @@ export function createBarsView() {
         Math.floor(i * bandCount / flatBarCount),
         Math.floor((i + 1) * bandCount / flatBarCount)
       );
-      const barHeight = 4 + levels[band] * height * .45;
-      const x = left + i * step;
-      const barWidth = step * .66;
+      const barHeight = Math.max(4, levels[band] * maxBarHeight);
+      const x = left + i * step + (step - barWidth) / 2;
       const y = baseline - barHeight;
       ctx.fillStyle = barColor(band);
       ctx.fillRect(x, y, barWidth, barHeight);

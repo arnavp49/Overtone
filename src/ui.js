@@ -16,6 +16,7 @@ export function bindControls(audio, player, rebuildSpectrum) {
   const seekRow = document.querySelector('.seek');
   const seek = byId('seek');
   const play = byId('play');
+  const mic = byId('mic');
   const track = byId('track');
   const status = byId('status');
   const view = byId('view');
@@ -77,19 +78,22 @@ export function bindControls(audio, player, rebuildSpectrum) {
     volumeToggle.setAttribute('aria-expanded', String(open));
   }
 
-  function showSource({kind, name}) {
-    const sharing = kind === 'tab';
+  function showSource({kind, name, stopped}) {
+    const microphone = kind === 'mic';
+    const sharing = kind === 'tab' || microphone;
     const empty = kind === 'empty';
     seekRow.hidden = sharing;
     volumeToggle.disabled = sharing;
     play.disabled = empty;
-    play.textContent = sharing ? 'Stop sharing' : 'Play';
+    play.textContent = microphone ? 'Stop mic' : sharing ? 'Stop sharing' : 'Play';
+    mic.setAttribute('aria-pressed', String(microphone));
     track.textContent = name;
     seek.disabled = true;
     if (sharing) setVolumePanel(false);
     updateTime();
-    if (sharing) setStatus('Volume is controlled in the source tab');
-    else if (empty) setStatus('Tab sharing stopped');
+    if (microphone) setStatus('Microphone active');
+    else if (sharing) setStatus('Volume is controlled in the source tab');
+    else if (empty) setStatus(stopped === 'mic' ? 'Microphone stopped' : 'Tab sharing stopped');
     else setStatus(kind === 'online' ? 'Connecting to audio' : 'Loading audio');
     revealControls();
   }
@@ -103,6 +107,29 @@ export function bindControls(audio, player, rebuildSpectrum) {
   byId('demo').onclick = () => {
     demoBlob ??= makeDemo();
     player.loadTrack(demoBlob, 'Night Signal', true);
+  };
+  mic.onclick = async () => {
+    if (player.liveSource === 'mic') {
+      player.stopLiveInput();
+      return;
+    }
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setStatus('Microphone access needs HTTPS or localhost.', true);
+      return;
+    }
+    mic.disabled = true;
+    setStatus('Waiting for microphone permission');
+    revealControls();
+    try {
+      if (await player.startMicrophone() === 'no-audio') setStatus('No microphone audio is available.', true);
+    } catch (error) {
+      if (error.name === 'NotAllowedError') setStatus('Microphone permission was denied.', true);
+      else if (error.name === 'NotFoundError') setStatus('No microphone was found.', true);
+      else setStatus('Could not start the microphone.', true);
+    } finally {
+      mic.disabled = false;
+      revealControls();
+    }
   };
   play.onclick = player.togglePlayback;
   byId('rebuild').onclick = rebuildSpectrum;
@@ -121,20 +148,22 @@ export function bindControls(audio, player, rebuildSpectrum) {
   });
   audio.addEventListener('timeupdate', updateTime);
   audio.addEventListener('playing', () => {
-    if (player.sharingTab) return;
+    if (player.liveSource) return;
     play.textContent = 'Pause';
     setStatus(player.onlineTrack ? 'Playing online audio' : audio.loop ? 'Built-in synth loop' : 'Playing local audio');
     revealControls();
   });
   audio.addEventListener('pause', () => {
-    if (player.sharingTab) return;
+    if (player.liveSource) return;
     play.textContent = 'Play';
     revealControls();
     if (audio.readyState >= 2) setStatus(audio.ended ? 'Track ended' : 'Paused');
   });
-  audio.addEventListener('ended', () => setStatus('Track ended'));
+  audio.addEventListener('ended', () => {
+    if (!player.liveSource) setStatus('Track ended');
+  });
   audio.addEventListener('error', () => {
-    if (player.sharingTab || !player.hasSource) return;
+    if (player.liveSource || !player.hasSource) return;
     play.disabled = true;
     seek.disabled = true;
     setStatus(player.onlineTrack

@@ -1,7 +1,7 @@
 import {fftSize} from './spectrum.js';
 
 export function createAudioPlayer(audio, {initialVolume, sourceChanged, playbackFailed}) {
-  let context, analyser, gain, trackUrl, sharedTab;
+  let context, analyser, gain, trackUrl, liveInput;
   let volume = initialVolume;
   let onlineTrack = false;
   let loadVersion = 0;
@@ -35,24 +35,25 @@ export function createAudioPlayer(audio, {initialVolume, sourceChanged, playback
     trackUrl = undefined;
   }
 
-  function releaseSharedTab() {
-    if (!sharedTab) return;
-    const previous = sharedTab;
-    sharedTab = undefined;
+  function releaseLiveInput() {
+    if (!liveInput) return;
+    const previous = liveInput;
+    liveInput = undefined;
     previous.node.disconnect();
     previous.stream.getTracks().forEach(track => track.stop());
   }
 
-  function stopTabAudio() {
-    if (!sharedTab) return;
-    releaseSharedTab();
+  function stopLiveInput() {
+    if (!liveInput) return;
+    const stopped = liveInput.kind;
+    releaseLiveInput();
     loadVersion++;
-    sourceChanged({kind: 'empty', name: 'No track loaded'});
+    sourceChanged({kind: 'empty', name: 'No track loaded', stopped});
   }
 
   function loadSource(url, name, loop, online = false) {
     loadVersion++;
-    releaseSharedTab();
+    releaseLiveInput();
     audio.pause();
     releaseTrackUrl();
     trackUrl = url;
@@ -70,18 +71,65 @@ export function createAudioPlayer(audio, {initialVolume, sourceChanged, playback
   }
 
   function togglePlayback() {
-    if (sharedTab) stopTabAudio();
+    if (liveInput) stopLiveInput();
     else if (audio.paused) void play();
     else audio.pause();
   }
 
-  async function shareTabAudio(dialogIsCurrent) {
+  let captureRequest = 0;
+
+  async function startLiveInput(kind, getStream, requestIsCurrent) {
     const version = loadVersion;
-    const isCurrent = () => dialogIsCurrent() && version === loadVersion;
+    const request = ++captureRequest;
+    const isCurrent = () => requestIsCurrent() && version === loadVersion && request === captureRequest;
     let stream;
     try {
       setupAudio();
-      stream = await navigator.mediaDevices.getDisplayMedia({
+      stream = await getStream();
+      if (!isCurrent()) return 'cancelled';
+      if (!stream.getAudioTracks().some(track => track.readyState === 'live')) return 'no-audio';
+      await context.resume();
+      if (!isCurrent()) return 'cancelled';
+
+      const node = context.createMediaStreamSource(stream);
+      node.connect(analyser);
+      releaseLiveInput();
+      liveInput = {kind, stream, node};
+      for (const track of stream.getTracks()) {
+        track.addEventListener('ended', () => {
+          if (liveInput?.stream === stream) stopLiveInput();
+        }, {once: true});
+      }
+
+      audio.pause();
+      audio.removeAttribute('src');
+      audio.load();
+      releaseTrackUrl();
+      onlineTrack = false;
+      loadVersion++;
+      sourceChanged({kind, name: kind === 'mic' ? 'Microphone' : 'Shared tab audio'});
+      return 'started';
+    } catch (error) {
+      if (isCurrent()) throw error;
+      return 'cancelled';
+    } finally {
+      if (stream && liveInput?.stream !== stream) stream.getTracks().forEach(track => track.stop());
+    }
+  }
+
+  return {
+    loadSource,
+    loadTrack,
+    togglePlayback,
+    stopLiveInput,
+    startMicrophone() {
+      return startLiveInput('mic', () => navigator.mediaDevices.getUserMedia({
+        audio: {echoCancellation: false, noiseSuppression: false, autoGainControl: false},
+        video: false
+      }), () => true);
+    },
+    shareTabAudio(dialogIsCurrent) {
+      return startLiveInput('tab', () => navigator.mediaDevices.getDisplayMedia({
         video: {displaySurface: 'browser'},
         audio: {
           echoCancellation: false,
@@ -92,51 +140,16 @@ export function createAudioPlayer(audio, {initialVolume, sourceChanged, playback
         selfBrowserSurface: 'exclude',
         monitorTypeSurfaces: 'exclude',
         systemAudio: 'exclude'
-      });
-      if (!isCurrent()) return 'cancelled';
-      if (!stream.getAudioTracks().some(track => track.readyState === 'live')) return 'no-audio';
-      await context.resume();
-      if (!isCurrent()) return 'cancelled';
-
-      const node = context.createMediaStreamSource(stream);
-      node.connect(analyser);
-      releaseSharedTab();
-      sharedTab = {stream, node};
-      for (const track of stream.getTracks()) {
-        track.addEventListener('ended', () => {
-          if (sharedTab?.stream === stream) stopTabAudio();
-        }, {once: true});
-      }
-
-      audio.pause();
-      audio.removeAttribute('src');
-      audio.load();
-      releaseTrackUrl();
-      onlineTrack = false;
-      loadVersion++;
-      sourceChanged({kind: 'tab', name: 'Shared tab audio'});
-      return 'started';
-    } catch (error) {
-      if (isCurrent()) throw error;
-      return 'cancelled';
-    } finally {
-      if (stream && sharedTab?.stream !== stream) stream.getTracks().forEach(track => track.stop());
-    }
-  }
-
-  return {
-    loadSource,
-    loadTrack,
-    togglePlayback,
-    shareTabAudio,
+      }), dialogIsCurrent);
+    },
     setVolume(value) {
       volume = value;
       gain?.gain.setTargetAtTime(value, context.currentTime, .025);
     },
-    get hasSource() { return Boolean(trackUrl || sharedTab); },
+    get hasSource() { return Boolean(trackUrl || liveInput); },
     get onlineTrack() { return onlineTrack; },
-    get sharingTab() { return Boolean(sharedTab); },
-    get playing() { return Boolean(sharedTab || (!audio.paused && !audio.ended)); },
+    get liveSource() { return liveInput?.kind; },
+    get playing() { return Boolean(liveInput || (!audio.paused && !audio.ended)); },
     get sampleRate() { return context?.sampleRate ?? 48000; },
     readFrequencyData(frequencies) {
       if (!analyser || !this.playing) return false;
