@@ -1,5 +1,5 @@
 import {fftSize} from '../spectrum.js?v=waterfall';
-import {createWaterfallSurface} from './waterfall-gl.js?v=waterfall-surface';
+import {createWaterfallSurface} from './waterfall-gl.js?v=waterfall-red-smooth';
 
 const maxHz = 10000;
 const minDb = -100;
@@ -77,19 +77,19 @@ export function createWaterfallHistory() {
   };
 }
 
-const boxWidth = 5.1;
-const boxDepth = 3.5;
-const boxHeight = 1.32;
+const boxWidth = 4.8;
+const boxDepth = 4.2;
+const boxHeight = 1.55;
 const halfWidth = boxWidth / 2;
 const toneSteps = 32;
 const ageSteps = 8;
 const shadeSteps = 4;
 const colorStops = [
-  [0, [5, 30, 10]],
-  [.22, [7, 99, 21]],
-  [.48, [50, 255, 4]],
-  [.76, [170, 245, 0]],
-  [1, [255, 159, 11]]
+  [0, [0, 64, 0]],
+  [.3333, [0, 255, 0]],
+  [.6666, [255, 255, 0]],
+  [.8333, [255, 128, 0]],
+  [1, [255, 0, 0]]
 ];
 const surfaceColors = Array.from({
   length: (toneSteps + 1) * (ageSteps + 1) * (shadeSteps + 1)
@@ -101,7 +101,7 @@ const surfaceColors = Array.from({
   const [low, a] = colorStops[Math.max(0, upper - 1)];
   const [high, b] = colorStops[Math.max(1, upper)];
   const blend = (level - low) / (high - low);
-  const brightness = (1 - age / ageSteps * .56) * (.66 + shade / shadeSteps * .34);
+  const brightness = (1 - age / ageSteps * .14) * (.90 + shade / shadeSteps * .10);
   const rgb = a.map((value, channel) => Math.round((value + (b[channel] - value) * blend) * brightness));
   return 'rgb(' + rgb.join(',') + ')';
 });
@@ -206,8 +206,8 @@ function drawLabels(ctx, project, width) {
   }
 }
 
-const gpuColumns = 121;
-const gpuRows = 81;
+const gpuColumns = 128;
+const gpuRows = 128;
 const fallbackColumns = 65;
 const fallbackRows = 41;
 const vertexStride = 6;
@@ -252,6 +252,7 @@ export function createWaterfallView(surface) {
   const drawFallback = createFallbackMesh(fallbackColumns, fallbackRows);
   let renderer;
   let projector, lastWidth, lastHeight, lastTerrain, lastYaw, lastPitch, lastZoom;
+  let smoothYaw = 0, smoothPitch = 0, smoothZoom = 1, orbitInitialized = false;
 
   surface.addEventListener('webglcontextlost', event => event.preventDefault());
   surface.addEventListener('webglcontextrestored', () => { renderer = undefined; });
@@ -294,9 +295,31 @@ export function createWaterfallView(surface) {
     }
   }
 
-  function draw(ctx, {width, height, waterfallView, waterfallOrbit}) {
+  function draw(ctx, {width, height, dt = 1 / 60, reducedMotion = false, waterfallView, waterfallOrbit}) {
     const terrain = waterfallView === 'terrain';
-    const {yaw, pitch, zoom = 1} = waterfallOrbit;
+    const targetYaw = waterfallOrbit.yaw;
+    const targetPitch = waterfallOrbit.pitch;
+    const targetZoom = waterfallOrbit.zoom ?? 1;
+    if (!orbitInitialized || reducedMotion) {
+      smoothYaw = targetYaw;
+      smoothPitch = targetPitch;
+      smoothZoom = targetZoom;
+      orbitInitialized = true;
+    } else {
+      const damping = 1 - Math.exp(-Math.min(.1, Math.max(.001, dt)) * 14);
+      let yawDelta = targetYaw - smoothYaw;
+      if (yawDelta > Math.PI) yawDelta -= Math.PI * 2;
+      else if (yawDelta < -Math.PI) yawDelta += Math.PI * 2;
+      smoothYaw = (smoothYaw + yawDelta * damping) % (Math.PI * 2);
+      smoothPitch += (targetPitch - smoothPitch) * damping;
+      smoothZoom += (targetZoom - smoothZoom) * damping;
+      if (Math.abs(yawDelta) < 1e-4) smoothYaw = targetYaw;
+      if (Math.abs(targetPitch - smoothPitch) < 1e-4) smoothPitch = targetPitch;
+      if (Math.abs(targetZoom - smoothZoom) < 1e-4) smoothZoom = targetZoom;
+    }
+    const yaw = smoothYaw;
+    const pitch = smoothPitch;
+    const zoom = smoothZoom;
     if (!projector || width !== lastWidth || height !== lastHeight || terrain !== lastTerrain ||
         yaw !== lastYaw || pitch !== lastPitch || zoom !== lastZoom) {
       projector = makeProjector(width, height, terrain, yaw, pitch, zoom);

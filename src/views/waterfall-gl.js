@@ -23,14 +23,25 @@ const fragmentShader = `#version 300 es
 
   void main() {
     if (u_edges) {
-      color = vec4(0.0, 0.032, 0.008, 0.52);
+      color = vec4(0.05, 0.05, 0.05, 0.30);
       return;
     }
-    float level = v_surface.x;
-    vec3 low = mix(vec3(0.014, 0.048, 0.022), vec3(0.035, 0.44, 0.075), smoothstep(0.0, 0.30, level));
-    vec3 green = mix(low, vec3(0.21, 0.98, 0.015), smoothstep(0.25, 0.64, level));
-    vec3 warm = mix(green, vec3(1.0, 0.64, 0.042), smoothstep(0.66, 1.0, level));
-    color = vec4(warm * (1.0 - v_surface.y * 0.60) * v_surface.z, 1.0);
+    float h = clamp(v_surface.x, 0.0, 1.0);
+    vec3 cBase = vec3(0.0, 0.25, 0.0);
+    vec3 cLow  = vec3(0.0, 1.0, 0.0);
+    vec3 cMid  = vec3(1.0, 1.0, 0.0);
+    vec3 cHigh = vec3(1.0, 0.0, 0.0);
+    vec3 col;
+    if (h < 0.3333) {
+      col = mix(cBase, cLow, h * 3.0);
+    } else if (h < 0.6666) {
+      col = mix(cLow, cMid, (h - 0.3333) * 3.0);
+    } else {
+      col = mix(cMid, cHigh, (h - 0.6666) * 3.0);
+    }
+    float depthFade = 1.0 - v_surface.y * 0.14;
+    float shade = 0.90 + 0.10 * v_surface.z;
+    color = vec4(col * depthFade * shade, 1.0);
   }
 `;
 
