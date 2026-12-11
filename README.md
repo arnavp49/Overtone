@@ -44,7 +44,7 @@ Run `npm test` with Node.js to check frequency mapping, Waterfall history smooth
 | `Space` | Play / pause (or start the Demo loop if no track is loaded) |
 | `F` | Toggle fullscreen |
 | `H` | Hide / show the entire UI |
-| `Esc` | Restore hidden UI / exit Spectrum only / close open panels |
+| `Esc` | Restore hidden UI or close open panels |
 | `Arrow keys` | Rotate the 3D Waterfall camera when the canvas is focused |
 | `+` / `-` | Zoom the 3D Waterfall camera in and out when focused |
 

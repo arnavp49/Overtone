@@ -76,7 +76,6 @@ button:disabled { opacity: .55; cursor: default; }
 @media (prefers-reduced-motion: reduce) {
   .controls, .transport, .shortcut-hint { transition: none; }
 }
-#view { position: absolute; inset: 0 0 auto auto; white-space: nowrap; }
 summary { width: 100%; line-height: 23px; }
 .settings {
   width: min(228px, calc(100vw - 24px));
@@ -161,7 +160,6 @@ input[type=range] { width: 100%; min-width: 0; min-height: 25px; margin: 0; acce
   color: rgba(237, 237, 237, .55);
   text-shadow: 0 1px 2px rgba(0, 0, 0, .85);
 }
-.immersive details, .immersive .transport, .immersive .shortcut-hint { display: none; }
 .ui-hidden .controls, .ui-hidden .transport, .ui-hidden .shortcut-hint { display: none; }
 .drag-over::after {
   content: 'Drop audio file to play';
@@ -176,7 +174,6 @@ input[type=range] { width: 100%; min-width: 0; min-height: 25px; margin: 0; acce
   font-size: 15px;
   pointer-events: none;
 }
-.immersive #view { background: var(--panel); color: var(--text); font-weight: normal; }
 @media (max-width: 1020px) {
   .shortcut-hint { display: none; }
 }

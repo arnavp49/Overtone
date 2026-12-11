@@ -1,6 +1,6 @@
 import {createAudioPlayer} from './audio.js';
 import {createSpectrum} from './spectrum.js?v=waterfall';
-import {bindControls} from './ui.js?v=waterfall-shortcuts';
+import {bindControls} from './ui.js?v=clean-ui';
 import {createBarsView} from './views/bars.js?v=bar-peaks';
 import {createWaterfallView} from './views/waterfall.js?v=waterfall-shortcuts';
 import {drawRing} from './views/ring.js';

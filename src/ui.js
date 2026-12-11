@@ -19,7 +19,6 @@ export function bindControls(audio, player, rebuildSpectrum) {
   const mic = byId('mic');
   const track = byId('track');
   const status = byId('status');
-  const view = byId('view');
   const fileInput = byId('file');
   const volume = byId('volume');
   const volumeToggle = byId('volume-toggle');
@@ -52,7 +51,6 @@ export function bindControls(audio, player, rebuildSpectrum) {
   const layoutButtons = [...document.querySelectorAll('[data-layout]')];
   let selectedColor = -1;
   let layout = 'ring';
-  let immersive = false;
   let uiHidden = false;
   let onlineDialogVersion = 0;
   let idleTimer, demoBlob;
@@ -72,7 +70,7 @@ export function bindControls(audio, player, rebuildSpectrum) {
   function revealControls() {
     visualizer.classList.remove('idle');
     clearTimeout(idleTimer);
-    if (!player.playing || immersive || settings.open || onlineDialog.open) return;
+    if (!player.playing || uiHidden || settings.open || onlineDialog.open) return;
     idleTimer = setTimeout(() => {
       if (!document.querySelector('.controls:hover, .transport:hover, .controls :focus-visible, .transport :focus-visible')) {
         visualizer.classList.add('idle');
@@ -246,13 +244,6 @@ export function bindControls(audio, player, rebuildSpectrum) {
   visualizer.addEventListener('focusout', revealControls);
   settings.addEventListener('toggle', revealControls);
 
-  function setImmersive(enabled) {
-    immersive = enabled;
-    visualizer.classList.toggle('immersive', enabled);
-    if (enabled) setVolumePanel(false);
-    revealControls();
-    view.setAttribute('aria-pressed', String(enabled));
-  }
   function setUiHidden(hidden) {
     uiHidden = hidden;
     visualizer.classList.toggle('ui-hidden', hidden);
@@ -283,11 +274,9 @@ export function bindControls(audio, player, rebuildSpectrum) {
       : 'Audio spectrum from low to high frequencies');
     layoutButtons.forEach(item => item.setAttribute('aria-pressed', String(item === button)));
   }
-  view.onclick = () => setImmersive(!immersive);
   document.addEventListener('keydown', event => {
     if (event.key === 'Escape') {
       if (uiHidden) setUiHidden(false);
-      if (immersive) setImmersive(false);
       if (!volumePanel.hidden) {
         setVolumePanel(false);
         volumeToggle.focus();
@@ -511,7 +500,7 @@ export function bindControls(audio, player, rebuildSpectrum) {
     setStatus,
     readSettings() {
       return {
-        layout, immersive, palette, waterfallOrbit, waterfallView: waterfallView.value,
+        layout, immersive: uiHidden, palette, waterfallOrbit, waterfallView: waterfallView.value,
         sensitivity: Number(sensitivity.value),
         rise: Number(rise.value),
         fall: Number(fall.value),
