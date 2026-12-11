@@ -106,40 +106,54 @@ const surfaceColors = Array.from({
   return 'rgb(' + rgb.join(',') + ')';
 });
 
-function makeProjector(width, height, terrain, yawOffset, pitchOffset) {
+function makeProjector(width, height, terrain, yawOffset, pitchOffset, zoom = 1) {
   const compact = width < 600;
-  const yaw = (terrain ? 0 : compact ? -.36 : -.56) + yawOffset;
-  const pitch = Math.max(.09, (terrain ? .25 : .37) + pitchOffset);
-  const distance = terrain ? 4.2 : 4.65;
-  const sinYaw = Math.sin(yaw), cosYaw = Math.cos(yaw);
-  const sinPitch = Math.sin(pitch), cosPitch = Math.cos(pitch);
+  const baseYaw = terrain ? 0 : compact ? -.36 : -.56;
+  const basePitch = terrain ? .25 : .37;
+  const yaw = baseYaw + yawOffset;
+  const pitch = Math.max(.05, Math.min(1.45, basePitch + pitchOffset));
+  const distance = terrain ? 4.8 : 5.2;
+  const centerY = boxHeight / 2;
 
-  function project(x, y, z) {
+  function projectAt(x, y, z, angleYaw, anglePitch) {
+    const sinYaw = Math.sin(angleYaw), cosYaw = Math.cos(angleYaw);
+    const sinPitch = Math.sin(anglePitch), cosPitch = Math.cos(anglePitch);
+    const centeredY = y - centerY;
     const centeredZ = z - boxDepth / 2;
     const side = x * cosYaw - centeredZ * sinYaw;
     const depth = x * sinYaw + centeredZ * cosYaw;
-    const screenY = y * cosPitch + depth * sinPitch;
-    const cameraDepth = distance + depth * cosPitch - y * sinPitch;
+    const screenY = centeredY * cosPitch + depth * sinPitch;
+    const cameraDepth = distance + depth * cosPitch - centeredY * sinPitch;
     return [side / cameraDepth, -screenY / cameraDepth, cameraDepth];
   }
 
-  const corners = [-halfWidth, halfWidth].flatMap(x => [0, boxHeight].flatMap(y =>
-    [0, boxDepth].map(z => project(x, y, z))
+  // Fit scale once against the default orientation so orbiting stays centered without wobbling.
+  const baseCorners = [-halfWidth, halfWidth].flatMap(x => [0, boxHeight].flatMap(y =>
+    [0, boxDepth].map(z => projectAt(x, y, z, baseYaw, basePitch))
   ));
-  const xs = corners.map(([x]) => x);
-  const ys = corners.map(([, y]) => y);
+  const xs = baseCorners.map(([x]) => x);
+  const ys = baseCorners.map(([, y]) => y);
   const left = Math.min(...xs), right = Math.max(...xs);
   const top = Math.min(...ys), bottom = Math.max(...ys);
   const margin = terrain ? 10 : compact ? 53 : 66;
-  const scale = Math.min(
+  const baseScale = Math.min(
     Math.max(1, width - 2 * margin) / (right - left),
     height * (terrain ? .82 : .76) / (bottom - top)
   );
-  const offsetX = width / 2 - (left + right) * scale / 2;
-  const offsetY = height * (terrain ? .55 : .48) - (top + bottom) * scale / 2;
+  const scale = baseScale * zoom;
+  const offsetX = width / 2;
+  const offsetY = height * (terrain ? .55 : .48);
+  const sinYaw = Math.sin(yaw), cosYaw = Math.cos(yaw);
+  const sinPitch = Math.sin(pitch), cosPitch = Math.cos(pitch);
+
   return (x, y, z) => {
-    const [px, py, depth] = project(x, y, z);
-    return [offsetX + px * scale, offsetY + py * scale, depth];
+    const centeredY = y - centerY;
+    const centeredZ = z - boxDepth / 2;
+    const side = x * cosYaw - centeredZ * sinYaw;
+    const depth = x * sinYaw + centeredZ * cosYaw;
+    const screenY = centeredY * cosPitch + depth * sinPitch;
+    const cameraDepth = distance + depth * cosPitch - centeredY * sinPitch;
+    return [offsetX + (side / cameraDepth) * scale, offsetY - (screenY / cameraDepth) * scale, cameraDepth];
   };
 }
 
@@ -237,7 +251,7 @@ export function createWaterfallView(surface) {
   const fallbackVertices = new Float32Array(fallbackColumns * fallbackRows * vertexStride);
   const drawFallback = createFallbackMesh(fallbackColumns, fallbackRows);
   let renderer;
-  let projector, lastWidth, lastHeight, lastTerrain, lastYaw, lastPitch;
+  let projector, lastWidth, lastHeight, lastTerrain, lastYaw, lastPitch, lastZoom;
 
   surface.addEventListener('webglcontextlost', event => event.preventDefault());
   surface.addEventListener('webglcontextrestored', () => { renderer = undefined; });
@@ -282,15 +296,16 @@ export function createWaterfallView(surface) {
 
   function draw(ctx, {width, height, waterfallView, waterfallOrbit}) {
     const terrain = waterfallView === 'terrain';
-    const {yaw, pitch} = waterfallOrbit;
+    const {yaw, pitch, zoom = 1} = waterfallOrbit;
     if (!projector || width !== lastWidth || height !== lastHeight || terrain !== lastTerrain ||
-        yaw !== lastYaw || pitch !== lastPitch) {
-      projector = makeProjector(width, height, terrain, yaw, pitch);
+        yaw !== lastYaw || pitch !== lastPitch || zoom !== lastZoom) {
+      projector = makeProjector(width, height, terrain, yaw, pitch, zoom);
       lastWidth = width;
       lastHeight = height;
       lastTerrain = terrain;
       lastYaw = yaw;
       lastPitch = pitch;
+      lastZoom = zoom;
     }
 
     if (renderer === undefined) {

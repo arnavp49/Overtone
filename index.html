@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Overtone — Audio Visualizer</title>
-<link rel="stylesheet" href="styles/overtone.css?v=waterfall-surface">
+<link rel="stylesheet" href="styles/overtone.css?v=waterfall-controls">
 </head>
 <body>
 <main id="visualizer" aria-label="Overtone audio visualizer">
@@ -33,7 +33,7 @@
           </label>
           <div class="row">
             <button id="reset-waterfall-view" type="button">Reset view</button>
-            <small>Right-drag to orbit</small>
+            <small>Right-drag to rotate · Scroll to zoom</small>
           </div>
         </fieldset>
         <button id="rebuild">Rebuild spectrum</button>
@@ -101,6 +101,6 @@
   <input id="file" type="file" accept="audio/*,.mp3,.wav,.flac,.m4a,.ogg" hidden>
   <audio id="audio" preload="metadata"></audio>
 </main>
-<script type="module" src="src/main.js?v=waterfall-surface"></script>
+<script type="module" src="src/main.js?v=waterfall-controls"></script>
 </body>
 </html>

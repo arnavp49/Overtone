@@ -18,6 +18,8 @@ canvas { display: block; width: 100%; height: 100%; }
 #waterfall-surface { position: absolute; inset: 0; pointer-events: none; }
 #waterfall-surface[hidden] { display: none; }
 #spectrum { position: relative; }
+#spectrum.waterfall-interactive { cursor: grab; touch-action: none; }
+#spectrum.waterfall-interactive.dragging { cursor: grabbing; }
 button, select, input { font: inherit; }
 dialog {
   width: min(440px, calc(100% - 24px));
