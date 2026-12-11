@@ -352,17 +352,22 @@ export function createWaterfallView(surface) {
     }
     if (!terrain) drawFrame(ctx, projector);
 
-    const newest = surfaceAt(0);
+    const drawEdgeTrace = (sample, z) => {
+      ctx.beginPath();
+      for (let column = 0; column < columnCount; column++) {
+        const x = boxWidth * column / (columnCount - 1) - halfWidth;
+        const [px, py] = projector(x, sample(column) * boxHeight, z);
+        if (column === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+    };
+
     ctx.strokeStyle = terrain ? 'rgba(216, 236, 201, .62)' : '#f1f1e7';
     ctx.lineWidth = terrain ? 1 : 1.4;
-    ctx.beginPath();
-    for (let column = 0; column < columnCount; column++) {
-      const x = boxWidth * column / (columnCount - 1) - halfWidth;
-      const [px, py] = projector(x, newest(column) * boxHeight, 0);
-      if (column === 0) ctx.moveTo(px, py);
-      else ctx.lineTo(px, py);
-    }
-    ctx.stroke();
+    // Back/output edge (−4 s) and front/input edge (Now)
+    drawEdgeTrace(surfaceAt(rowCount - 1), boxDepth);
+    drawEdgeTrace(surfaceAt(0), 0);
 
     if (!terrain) drawLabels(ctx, projector, width);
     ctx.restore();
