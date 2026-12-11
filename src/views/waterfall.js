@@ -257,13 +257,16 @@ export function createWaterfallView(surface) {
   surface.addEventListener('webglcontextlost', event => event.preventDefault());
   surface.addEventListener('webglcontextrestored', () => { renderer = undefined; });
 
+  const maxDisplayAge = rowCount - 2;
+
   function surfaceAt(age) {
     // Scroll through the last complete time interval instead of jumping to the newest sample.
     const sampleAge = age + 1 - history.phase;
     const whole = Math.floor(sampleAge);
     const newer = history.readSurface(whole);
-    const older = history.readSurface(whole + 1);
     const fraction = sampleAge - whole;
+    if (fraction === 0) return column => newer?.[column] ?? 0;
+    const older = history.readSurface(whole + 1);
     return column => {
       const a = newer?.[column] ?? 0;
       return a + ((older?.[column] ?? 0) - a) * fraction;
@@ -273,7 +276,7 @@ export function createWaterfallView(surface) {
   function prepareMesh(data, columns, rows) {
     for (let row = 0; row < rows; row++) {
       const age = row / (rows - 1);
-      const sample = surfaceAt(age * (rowCount - 1));
+      const sample = surfaceAt(age * maxDisplayAge);
       const z = boxDepth * age;
       for (let column = 0; column < columns; column++) {
         const index = (row * columns + column) * vertexStride;
@@ -366,7 +369,7 @@ export function createWaterfallView(surface) {
     ctx.strokeStyle = terrain ? 'rgba(216, 236, 201, .62)' : '#f1f1e7';
     ctx.lineWidth = terrain ? 1 : 1.4;
     // Back/output edge (−4 s) and front/input edge (Now)
-    drawEdgeTrace(surfaceAt(rowCount - 1), boxDepth);
+    drawEdgeTrace(surfaceAt(maxDisplayAge), boxDepth);
     drawEdgeTrace(surfaceAt(0), 0);
 
     if (!terrain) drawLabels(ctx, projector, width);
