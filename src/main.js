@@ -1,7 +1,7 @@
 import {createAudioPlayer} from './audio.js';
 import {createSpectrum} from './spectrum.js';
 import {bindControls} from './ui.js';
-import {createBarsView} from './views/bars.js';
+import {createBarsView} from './views/bars.js?v=bar-peaks';
 import {createDepthView} from './views/depth.js';
 import {drawRing} from './views/ring.js';
 

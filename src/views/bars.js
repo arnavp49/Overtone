@@ -9,6 +9,8 @@ const pulseRanges = {
 };
 
 export function createBarsView() {
+  const peaks = new Float32Array(flatBarCount);
+  const peakSpeeds = new Float32Array(flatBarCount);
   let pulseLevel = 0;
 
   function updatePulse(dt, rangeName, sampleRate, {levels, strongestBand}) {
@@ -43,7 +45,7 @@ export function createBarsView() {
   }
 
   function draw(ctx, frame) {
-    const {width, height, spectrum} = frame;
+    const {width, height, dt, palette, reducedMotion, spectrum} = frame;
     const {levels, barColor, strongestBand} = spectrum;
     drawPulses(ctx, frame);
     const left = Math.min(24, width * .04);
@@ -51,30 +53,46 @@ export function createBarsView() {
     const barWidth = step * .76;
     const baseline = height * .72;
     const maxBarHeight = baseline - Math.min(48, height * .08);
-    ctx.strokeStyle = '#ffffff20';
-    ctx.lineWidth = 1;
-    for (let i = 0; i <= 4; i++) {
-      const y = baseline - i * height * .115;
-      ctx.beginPath();
-      ctx.moveTo(left, y);
-      ctx.lineTo(width - left, y);
-      ctx.stroke();
-    }
+    const peakColor = spectrumColor(palette[1], [255, 255, 255], .25);
+
+    ctx.save();
     for (let i = 0; i < flatBarCount; i++) {
       const band = strongestBand(
         Math.floor(i * bandCount / flatBarCount),
         Math.floor((i + 1) * bandCount / flatBarCount)
       );
-      const barHeight = Math.max(4, levels[band] * maxBarHeight);
+      const level = levels[band];
+      if (reducedMotion || level >= peaks[i]) {
+        peaks[i] = level;
+        peakSpeeds[i] = 0;
+      } else {
+        peakSpeeds[i] += dt * 2;
+        peaks[i] = Math.max(level, peaks[i] - peakSpeeds[i] * dt);
+      }
+
+      const barHeight = Math.max(4, level * maxBarHeight);
+      const peakHeight = Math.max(barHeight, peaks[i] * maxBarHeight);
       const x = left + i * step + (step - barWidth) / 2;
       const y = baseline - barHeight;
       ctx.fillStyle = barColor(band);
       ctx.fillRect(x, y, barWidth, barHeight);
+
+      ctx.globalAlpha = .19;
+      ctx.fillRect(x, baseline + 1, barWidth, barHeight * .34);
+      ctx.globalAlpha = 1;
+
+      ctx.fillStyle = peakColor;
+      ctx.fillRect(x, baseline - peakHeight - 4, barWidth, 2);
     }
+    ctx.restore();
   }
 
   return {
     draw,
-    reset() { pulseLevel = 0; }
+    reset() {
+      pulseLevel = 0;
+      peaks.fill(0);
+      peakSpeeds.fill(0);
+    }
   };
 }

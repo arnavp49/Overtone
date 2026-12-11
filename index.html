@@ -34,7 +34,7 @@
             <option value="bass">Bass</option>
             <option value="mid">Midrange</option>
             <option value="treble">Treble</option>
-            <option value="off">Off</option>
+            <option value="off" selected>Off</option>
           </select>
         </label>
         <label>Color mapping <select id="mapping"><option value="each">Each</option><option value="clamp">Clamp</option><option value="band">By band</option><option value="level">By intensity</option></select></label>
@@ -88,6 +88,6 @@
   <input id="file" type="file" accept="audio/*,.mp3,.wav,.flac,.m4a,.ogg" hidden>
   <audio id="audio" preload="metadata"></audio>
 </main>
-<script type="module" src="src/main.js"></script>
+<script type="module" src="src/main.js?v=bar-peaks"></script>
 </body>
 </html>
